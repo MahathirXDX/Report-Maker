@@ -191,6 +191,12 @@
   .page .flow-img{max-width:100%;display:block;margin:0 auto;}
   .page .foot{position:absolute;bottom:24px;left:0;right:0;text-align:center;font-size:11px;color:#777;}
 
+  .page .disc-heading{font-family:'Playfair Display',serif;font-weight:700;font-size:15.5px;color:#0F2A4A;margin:18px 0 10px;}
+  .page .disc-para{font-size:12.5px;line-height:1.6;text-align:justify;margin:0 0 10px;color:#1C1C1C;}
+  .page .disc-sub{text-align:center;font-family:'Playfair Display',serif;font-weight:600;font-size:13.5px;color:#0F2A4A;margin:14px 0 8px;}
+  .page .disc-list{margin:0 0 10px;padding-left:20px;font-size:12.5px;line-height:1.6;color:#1C1C1C;}
+  .page .disc-list li{margin-bottom:6px;text-align:justify;}
+
   /* ---- Mobile responsive ---- */
   @media (max-width: 640px){
     .shell{padding:22px 14px 70px;}
@@ -338,7 +344,7 @@
 <script>
 (function(){
   let problemCount = 0;
-  const problems = {}; // id -> {taskNum, name, objective, source, output, outputImg}
+  const problems = {}; // id -> {taskNum, name, objective, source, output, outputImg, discussion, practicalImpl}
   const assets = { logo:null, stuSigImg:null, teacherSigImg:null };
 
   const el = (id)=>document.getElementById(id);
@@ -379,7 +385,7 @@
   function addProblemCard(){
     problemCount++;
     const id = 'p'+problemCount;
-    problems[id] = { taskNum:'', name:'', objective:'', source:'', output:'', outputImg:null };
+    problems[id] = { taskNum:'', name:'', objective:'', source:'', output:'', outputImg:null, discussion:'', practicalImpl:'' };
 
     const wrap = document.createElement('section');
     wrap.className = 'card problem-card';
@@ -389,14 +395,14 @@
       <h2><span class="num">Exp ${problemCount}</span> Experiment</h2>
       <p class="sub">This becomes its own page in the PDF.</p>
       <div class="grid">
+        <div class="field full"><label>Objective</label>
+          <textarea class="code" data-field="objective" data-id="${id}" placeholder="The objective of this experiment is to..."></textarea>
+        </div>
         <div class="field"><label>Task Number</label>
           <input type="text" data-field="taskNum" data-id="${id}" placeholder="Task 1">
         </div>
         <div class="field"><label>Experiment Name</label>
           <input type="text" data-field="name" data-id="${id}" placeholder="Write a program to display the equation of a line...">
-        </div>
-        <div class="field full"><label>Objective</label>
-          <textarea class="code" data-field="objective" data-id="${id}" placeholder="The objective of this experiment is to..."></textarea>
         </div>
         <div class="field full"><label>Source Code</label>
           <textarea class="code" data-field="source" data-id="${id}" placeholder="#include <stdio.h>
@@ -413,6 +419,16 @@ int main() {
             <input type="file" accept="image/*" data-outimg="${id}">
           </label>
           <div class="thumb-row" id="outThumb_${id}"></div>
+        </div>
+        <div class="field full">
+          <label>Discussion <span class="opt">(supports **bold**)</span></label>
+          <textarea class="code" data-field="discussion" data-id="${id}" placeholder="Through this program, I have learned how to use the **modulus operator (%)** to determine parity and how to use **if-else logic** inside a loop. I also practiced using **running totals** (summation) to track multiple results simultaneously."></textarea>
+        </div>
+        <div class="field full">
+          <label>Practical Implementation <span class="opt">(supports **bold** and - bullet points)</span></label>
+          <textarea class="code" data-field="practicalImpl" data-id="${id}" placeholder="- **Data Classification:** This logic is essential for categorizing data, such as separating transactions into debits and credits or filtering inventory.
+- **Statistical Analysis:** I can use these summation techniques to generate reports, such as calculating total expenses versus total income.
+- **Resource Management:** This approach helps in dividing tasks into different groups, which is a key concept in load balancing for computer systems."></textarea>
         </div>
       </div>
     `;
@@ -459,6 +475,48 @@ int main() {
   // ---------------- PDF GENERATION ----------------
   function esc(s){
     return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function inlineFmt(s){
+    return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  }
+
+  function renderDiscussion(raw){
+    if(!raw || !raw.trim()) return '';
+    const lines = raw.replace(/\r\n/g,'\n').split('\n');
+    let html = '';
+    let para = [];
+    let list = [];
+
+    function flushPara(){
+      if(para.length){
+        html += `<p class="disc-para">${para.map(inlineFmt).join(' ')}</p>`;
+        para = [];
+      }
+    }
+    function flushList(){
+      if(list.length){
+        html += `<ul class="disc-list">${list.map(li=>`<li>${inlineFmt(li)}</li>`).join('')}</ul>`;
+        list = [];
+      }
+    }
+
+    lines.forEach(line=>{
+      const t = line.trim();
+      if(!t){ flushPara(); flushList(); return; }
+      if(t.startsWith('## ')){
+        flushPara(); flushList();
+        html += `<p class="disc-sub">${inlineFmt(t.slice(3).trim())}</p>`;
+      } else if(t.startsWith('- ') || t.startsWith('* ')){
+        flushPara();
+        list.push(t.slice(2).trim());
+      } else {
+        flushList();
+        para.push(t);
+      }
+    });
+    flushPara(); flushList();
+    return html;
   }
 
   function buildCoverPageEl(){
@@ -521,6 +579,8 @@ int main() {
       <div class="code-box">${esc(p.source) || ' '}</div>
       <p class="q-sect-label">Output:</p>
       ${outputBlock}
+      ${p.discussion && p.discussion.trim() ? `<p class="disc-heading">Discussion:</p>${renderDiscussion(p.discussion)}` : ''}
+      ${p.practicalImpl && p.practicalImpl.trim() ? `<p class="disc-sub">Practical Implementation</p>${renderDiscussion(p.practicalImpl)}` : ''}
       <div class="foot">Page ${index+2} of ${total+1}</div>
     `;
     return div;
